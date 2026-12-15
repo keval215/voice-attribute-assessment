@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Caller Attribute Inference</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #fafafa;
+      --text: #111111;
+      --muted: #595959;
+      --border: #d4d4d4;
+      --border-strong: #262626;
+      --btn-bg: #111111;
+      --btn-text: #ffffff;
+      --btn-sec-bg: #f0f0f0;
+      --btn-sec-text: #111111;
+      --track: #e5e5e5;
+      --fill: #262626;
+      --badge-good-bg: #171717;
+      --badge-good-text: #ffffff;
+      --badge-degraded-bg: #e5e5e5;
+      --badge-degraded-text: #171717;
+      --badge-insuff-bg: #ffffff;
+      --badge-insuff-text: #171717;
+      --dot: #171717;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d0d0d;
+        --surface: #141414;
+        --text: #f5f5f5;
+        --muted: #a3a3a3;
+        --border: #333333;
+        --border-strong: #d4d4d4;
+        --btn-bg: #f5f5f5;
+        --btn-text: #0d0d0d;
+        --btn-sec-bg: #222222;
+        --btn-sec-text: #f5f5f5;
+        --track: #262626;
+        --fill: #e5e5e5;
+        --badge-good-bg: #f5f5f5;
+        --badge-good-text: #0d0d0d;
+        --badge-degraded-bg: #2e2e2e;
+        --badge-degraded-text: #f5f5f5;
+        --badge-insuff-bg: #0d0d0d;
+        --badge-insuff-text: #f5f5f5;
+        --dot: #f5f5f5;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 2.5rem 1rem;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      display: flex;
+      justify-content: center;
+    }
+
+    main {
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    header {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .hint {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 1.25rem;
+    }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    .upload-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      align-items: center;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--border);
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border-strong);
+      background: var(--btn-bg);
+      color: var(--btn-text);
+      font-family: inherit;
+      font-weight: 600;
+      padding: 0.55rem 1rem;
+      border-radius: 4px;
+      font-size: 0.9rem;
+    }
+
+    button.active-stop {
+      background: var(--btn-sec-bg);
+      color: var(--btn-sec-text);
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    input[type="file"] {
+      font-family: inherit;
+      color: var(--muted);
+      font-size: 0.85rem;
+      max-width: 100%;
+      flex: 1 1 200px;
+    }
+
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin-top: 1rem;
+      font-size: 0.9rem;
+      color: var(--muted);
+      min-height: 1.4rem;
+    }
+
+    .mode-indicator {
+      display: none;
+      align-items: center;
+      gap: 0.4rem;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.85rem;
+    }
+
+    .mode-indicator.visible {
+      display: inline-flex;
+    }
+
+    .mode-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--dot);
+      display: inline-block;
+    }
+
+    .error-banner {
+      display: none;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-weight: 700;
+      padding: 0.8rem 1rem;
+      border-radius: 6px;
+      font-size: 0.9rem;
+    }
+
+    .error-banner.visible {
+      display: block;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem 1.25rem;
+      padding-bottom: 1rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+
+    .meta-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: var(--muted);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.55rem;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--bg);
+    }
+
+    .badge.good {
+      background: var(--badge-good-bg);
+      color: var(--badge-good-text);
+      border-color: var(--border-strong);
+    }
+
+    .badge.degraded {
+      background: var(--badge-degraded-bg);
+      color: var(--badge-degraded-text);
+      border-color: var(--border);
+    }
+
+    .badge.insufficient {
+      background: var(--badge-insuff-bg);
+      color: var(--badge-insuff-text);
+      border-color: var(--border-strong);
+    }
+
+    .badge.partial,
+    .badge.final {
+      border-color: var(--border-strong);
+    }
+
+    .quality-note {
+      font-size: 0.9rem;
+      margin-bottom: 1rem;
+      color: var(--muted);
+    }
+
+    .quality-note.insufficient {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .attr-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+
+    @media (max-width: 520px) {
+      body {
+        padding: 1.5rem 0.85rem;
+      }
+      .attr-grid {
+        grid-template-columns: 1fr;
+      }
+      .actions-row button {
+        flex: 1 1 auto;
+      }
+    }
+
+    .attr-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1rem;
+    }
+
+    .attr-label {
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .attr-value {
+      font-size: 1.4rem;
+      font-weight: 700;
+      margin: 0.3rem 0 0.75rem;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 5px;
+      background: var(--track);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--fill);
+      transition: width 160ms ease;
+    }
+
+    .conf-text {
+      margin-top: 0.45rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Caller Attribute Inference</h1>
+      <p class="hint">Speak for 5+ seconds in a quiet place for best results.</p>
+    </header>
+
+    <section class="panel">
+      <div class="controls">
+        <div class="actions-row">
+          <button id="recordBtn" type="button">Record</button>
+          <button id="stopRecordBtn" type="button" hidden>Stop</button>
+          <button id="liveBtn" type="button">Live</button>
+          <button id="stopLiveBtn" type="button" hidden>Stop</button>
+        </div>
+
+        <div class="upload-group">
+          <input id="fileInput" type="file" accept="audio/*" aria-label="Upload audio file">
+          <button id="uploadBtn" type="button">Upload file</button>
+        </div>
+      </div>
+
+      <div class="status-row">
+        <span id="modeIndicator" class="mode-indicator" aria-live="polite">
+          <span class="mode-dot" aria-hidden="true"></span>
+          <span id="modeLabel"></span>
+        </span>
+        <span id="statusText">Ready.</span>
+      </div>
+    </section>
+
+    <div id="errorBanner" class="error-banner" role="alert"></div>
+
+    <section class="panel" aria-live="polite">
+      <div class="meta-row">
+        <span class="meta-item">Audio quality <span id="qualityBadge" class="badge">-</span></span>
+        <span class="meta-item">Processing <span id="latencyBadge" class="badge">- ms</span></span>
+        <span id="streamStateBadge" class="badge" style="display: none;"></span>
+      </div>
+      <div id="qualityNote" class="quality-note" style="display: none;"></div>
+      <div class="attr-grid">
+        <div class="attr-card">
+          <div class="attr-label">Gender</div>
+          <div id="genderValue" class="attr-value">-</div>
+          <div class="bar-track"><div id="genderBar" class="bar-fill"></div></div>
+          <div id="genderConf" class="conf-text">Confidence: -</div>
+        </div>
+        <div class="attr-card">
+          <div class="attr-label">Language</div>
+          <div id="langValue" class="attr-value">-</div>
+          <div class="bar-track"><div id="langBar" class="bar-fill"></div></div>
+          <div id="langConf" class="conf-text">Confidence: -</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const TARGET_SR = 16000;
+      const WORKLET_CODE = `
+        class Pcm16Downsampler extends AudioWorkletProcessor {
+          constructor() {
+            super();
+            this._targetSr = ${TARGET_SR};
+            this._buffer = [];
+            this._chunkSamples = 4096;
+          }
+          process(inputs) {
+            const input = inputs[0];
+            if (!input || input.length === 0) return true;
+            const ch0 = input[0];
+            if (!ch0 || ch0.length === 0) return true;
+            const ratio = sampleRate / this._targetSr;
+            if (Math.abs(ratio - 1.0) < 1e-6) {
+              for (let i = 0; i < ch0.length; i++) {
+                this._buffer.push(ch0[i]);
+              }
+            } else {
+              const outLen = Math.floor(ch0.length / ratio);
+              for (let i = 0; i < outLen; i++) {
+                const pos = i * ratio;
+                const idx = Math.floor(pos);
+                const frac = pos - idx;
+                const s0 = ch0[idx] || 0;
+                const s1 = ch0[Math.min(idx + 1, ch0.length - 1)] || 0;
+                this._buffer.push(s0 + frac * (s1 - s0));
+              }
+            }
+            while (this._buffer.length >= this._chunkSamples) {
+              this._flush(this._chunkSamples);
+            }
+            return true;
+          }
+          _flush(count) {
+            const pcm = new Int16Array(count);
+            for (let i = 0; i < count; i++) {
+              const s = Math.max(-1, Math.min(1, this._buffer[i]));
+              pcm[i] = s < 0 ? s * 32768 : s * 32767;
+            }
+            this._buffer.splice(0, count);
+            this.port.postMessage(pcm.buffer, [pcm.buffer]);
+          }
+        }
+        registerProcessor("pcm16-downsampler", Pcm16Downsampler);
+      `;
+
+      const recordBtn = document.getElementById("recordBtn");
+      const stopRecordBtn = document.getElementById("stopRecordBtn");
+      const fileInput = document.getElementById("fileInput");
+      const uploadBtn = document.getElementById("uploadBtn");
+      const liveBtn = document.getElementById("liveBtn");
+      const stopLiveBtn = document.getElementById("stopLiveBtn");
+      const modeIndicator = document.getElementById("modeIndicator");
+      const modeLabel = document.getElementById("modeLabel");
+      const statusText = document.getElementById("statusText");
+      const errorBanner = document.getElementById("errorBanner");
+
+      const qualityBadge = document.getElementById("qualityBadge");
+      const latencyBadge = document.getElementById("latencyBadge");
+      const streamStateBadge = document.getElementById("streamStateBadge");
+      const qualityNote = document.getElementById("qualityNote");
+      const genderValue = document.getElementById("genderValue");
+      const genderBar = document.getElementById("genderBar");
+      const genderConf = document.getElementById("genderConf");
+      const langValue = document.getElementById("langValue");
+      const langBar = document.getElementById("langBar");
+      const langConf = document.getElementById("langConf");
+
+      let currentMode = "idle";
+      let mediaRecorder = null;
+      let recordStream = null;
+      let recordedChunks = [];
+
+      let liveWs = null;
+      let liveStream = null;
+      let liveCtx = null;
+      let liveWorklet = null;
+      let liveSource = null;
+
+      function setStatus(msg) {
+        statusText.textContent = msg;
+      }
+
+      function showError(msg) {
+        errorBanner.textContent = msg;
+        errorBanner.classList.add("visible");
+      }
+
+      function clearError() {
+        errorBanner.textContent = "";
+        errorBanner.classList.remove("visible");
+      }
+
+      function setBusy(mode) {
+        currentMode = mode;
+        const idle = mode === "idle";
+        const recording = mode === "recording";
+        const live = mode === "live";
+
+        recordBtn.disabled = !(idle || recording);
+        recordBtn.textContent = recording ? "Stop" : "Record";
+        recordBtn.classList.toggle("active-stop", recording);
+
+        liveBtn.disabled = !(idle || live);
+        liveBtn.textContent = live ? "Stop" : "Live";
+        liveBtn.classList.toggle("active-stop", live);
+
+        uploadBtn.disabled = !idle;
+        fileInput.disabled = !idle;
+        stopRecordBtn.disabled = !recording;
+        stopLiveBtn.disabled = !live;
+
+        if (recording) {
+          modeLabel.textContent = "Recording";
+          modeIndicator.classList.add("visible");
+        } else if (live) {
+          modeLabel.textContent = "Live";
+          modeIndicator.classList.add("visible");
+        } else {
+          modeLabel.textContent = "";
+          modeIndicator.classList.remove("visible");
+        }
+      }
+
+      function renderResult(data, isStream) {
+        const quality = data.audio_quality || "insufficient";
+        qualityBadge.textContent = quality;
+        qualityBadge.className = `badge ${quality}`;
+        latencyBadge.textContent = `${data.processing_ms ?? 0} ms`;
+
+        if (isStream && typeof data.partial === "boolean") {
+          streamStateBadge.style.display = "inline-block";
+          streamStateBadge.textContent = data.partial ? "Partial (live)" : "Final";
+          streamStateBadge.className = `badge ${data.partial ? "partial" : "final"}`;
+        } else {
+          streamStateBadge.style.display = "none";
+          streamStateBadge.textContent = "";
+        }
+
+        if (quality === "insufficient") {
+          qualityNote.style.display = "block";
+          qualityNote.className = "quality-note insufficient";
+          qualityNote.textContent = "Not enough speech detected, try again";
+        } else if (quality === "degraded") {
+          qualityNote.style.display = "block";
+          qualityNote.className = "quality-note";
+          qualityNote.textContent = "low quality audio";
+        } else {
+          qualityNote.style.display = "none";
+          qualityNote.textContent = "";
+        }
+
+        const g = data.gender || { prediction: "unknown", confidence: 0 };
+        const gPct = Math.round(Math.max(0, Math.min(1, Number(g.confidence) || 0)) * 100);
+        genderValue.textContent = g.prediction || "unknown";
+        genderBar.style.width = `${gPct}%`;
+        genderConf.textContent = `Confidence: ${gPct}%`;
+
+        const l = data.language || { prediction: "unknown", confidence: 0 };
+        const lPct = Math.round(Math.max(0, Math.min(1, Number(l.confidence) || 0)) * 100);
+        langValue.textContent = l.prediction || "unknown";
+        langBar.style.width = `${lPct}%`;
+        langConf.textContent = `Confidence: ${lPct}%`;
+      }
+
+      async function postAnalyze(blob, filename) {
+        clearError();
+        setBusy("uploading");
+        setStatus("Analyzing audio...");
+        const form = new FormData();
+        form.append("audio", blob, filename);
+        try {
+          const res = await fetch("/analyze", { method: "POST", body: form });
+          if (!res.ok) {
+            if (res.status === 413) {
+              throw new Error("File exceeds the 10 MB upload limit.");
+            }
+            throw new Error(`Server returned HTTP ${res.status}.`);
+          }
+          const json = await res.json();
+          renderResult(json, false);
+          setStatus("Done.");
+        } catch (err) {
+          showError(err && err.message ? err.message : "Network error while analyzing audio.");
+          setStatus("Request failed.");
+        } finally {
+          setBusy("idle");
+        }
+      }
+
+      function describeMicError(err) {
+        if (!err) return "Microphone access failed.";
+        if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
+          return "Microphone permission was denied. Please allow microphone access and try again.";
+        }
+        if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") {
+          return "No microphone was found on this device.";
+        }
+        return err.message || "Could not start microphone capture.";
+      }
+
+      function stopStreamTracks(stream) {
+        if (stream) {
+          stream.getTracks().forEach((t) => t.stop());
+        }
+      }
+
+      function stopRecording() {
+        if (mediaRecorder && mediaRecorder.state !== "inactive") {
+          recordBtn.disabled = true;
+          stopRecordBtn.disabled = true;
+          setStatus("Stopping recording...");
+          mediaRecorder.stop();
+        }
+      }
+
+      // 1. Record mode (MediaRecorder -> POST /analyze)
+      recordBtn.addEventListener("click", async () => {
+        if (currentMode === "recording") {
+          stopRecording();
+          return;
+        }
+        clearError();
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+          showError("MediaRecorder is not supported in this browser.");
+          return;
+        }
+        try {
+          recordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+            ? "audio/webm;codecs=opus"
+            : "";
+          recordedChunks = [];
+          mediaRecorder = mime
+            ? new MediaRecorder(recordStream, { mimeType: mime })
+            : new MediaRecorder(recordStream);
+
+          mediaRecorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) {
+              recordedChunks.push(ev.data);
+            }
+          };
+
+          mediaRecorder.onstop = async () => {
+            const type = mediaRecorder.mimeType || "audio/webm";
+            let blob = new Blob(recordedChunks, { type });
+            recordedChunks = [];
+            stopStreamTracks(recordStream);
+            recordStream = null;
+            mediaRecorder = null;
+            await postAnalyze(blob, "recording.webm");
+            blob = null;
+          };
+
+          mediaRecorder.start(250);
+          setBusy("recording");
+          setStatus("Speak now, then click Stop.");
+        } catch (err) {
+          stopStreamTracks(recordStream);
+          recordStream = null;
+          recordedChunks = [];
+          showError(describeMicError(err));
+          setBusy("idle");
+          setStatus("Ready.");
+        }
+      });
+
+      stopRecordBtn.addEventListener("click", stopRecording);
+
+      // 2. Upload file mode (POST /analyze)
+      uploadBtn.addEventListener("click", async () => {
+        clearError();
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) {
+          showError("Please choose an audio file first.");
+          return;
+        }
+        await postAnalyze(file, "upload.bin");
+      });
+
+      // 3. Live mode (AudioWorklet 16 kHz PCM16 -> WS /ws/analyze)
+      async function cleanupLiveAudio() {
+        if (liveWorklet) {
+          try { liveWorklet.disconnect(); } catch (_) {}
+          liveWorklet.port.onmessage = null;
+          liveWorklet = null;
+        }
+        if (liveSource) {
+          try { liveSource.disconnect(); } catch (_) {}
+          liveSource = null;
+        }
+        if (liveCtx) {
+          try { await liveCtx.close(); } catch (_) {}
+          liveCtx = null;
+        }
+        stopStreamTracks(liveStream);
+        liveStream = null;
+      }
+
+      async function stopLive() {
+        liveBtn.disabled = true;
+        stopLiveBtn.disabled = true;
+        setStatus("Finalizing live prediction...");
+        await cleanupLiveAudio();
+        if (liveWs && liveWs.readyState === WebSocket.OPEN) {
+          liveWs.send("stop");
+        } else {
+          setBusy("idle");
+        }
+      }
+
+      liveBtn.addEventListener("click", async () => {
+        if (currentMode === "live") {
+          await stopLive();
+          return;
+        }
+        clearError();
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.AudioWorkletNode) {
+          showError("AudioWorklet live streaming is not supported in this browser.");
+          return;
+        }
+
+        let workletUrl = null;
+        try {
+          setBusy("live");
+          setStatus("Connecting microphone and WebSocket...");
+          liveStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          liveCtx = new AudioContext();
+          const workletBlob = new Blob([WORKLET_CODE], { type: "application/javascript" });
+          workletUrl = URL.createObjectURL(workletBlob);
+          await liveCtx.audioWorklet.addModule(workletUrl);
+          URL.revokeObjectURL(workletUrl);
+          workletUrl = null;
+
+          const proto = location.protocol === "https:" ? "wss:" : "ws:";
+          liveWs = new WebSocket(`${proto}//${location.host}/ws/analyze`);
+          liveWs.binaryType = "arraybuffer";
+
+          liveWs.onopen = () => {
+            if (!liveCtx || !liveStream) return;
+            liveSource = liveCtx.createMediaStreamSource(liveStream);
+            liveWorklet = new AudioWorkletNode(liveCtx, "pcm16-downsampler");
+            liveWorklet.port.onmessage = (ev) => {
+              if (liveWs && liveWs.readyState === WebSocket.OPEN && ev.data) {
+                liveWs.send(ev.data);
+              }
+            };
+            liveSource.connect(liveWorklet);
+            liveWorklet.connect(liveCtx.destination);
+            setStatus("Streaming... click Stop to finish.");
+          };
+
+          liveWs.onmessage = (ev) => {
+            try {
+              const payload = JSON.parse(ev.data);
+              if (payload.error) {
+                showError(payload.error);
+                return;
+              }
+              renderResult(payload, true);
+              if (payload.partial === false) {
+                setStatus("Live session finished.");
+              }
+            } catch (_) {
+              showError("Received malformed message from server.");
+            }
+          };
+
+          liveWs.onerror = () => {
+            showError("WebSocket connection failed.");
+          };
+
+          liveWs.onclose = async () => {
+            await cleanupLiveAudio();
+            liveWs = null;
+            setBusy("idle");
+          };
+        } catch (err) {
+          if (workletUrl) URL.revokeObjectURL(workletUrl);
+          if (liveWs) {
+            try { liveWs.close(); } catch (_) {}
+            liveWs = null;
+          }
+          await cleanupLiveAudio();
+          showError(describeMicError(err));
+          setBusy("idle");
+          setStatus("Ready.");
+        }
+      });
+
+      stopLiveBtn.addEventListener("click", stopLive);
+    })();
+  </script>
+</body>
+</html>
